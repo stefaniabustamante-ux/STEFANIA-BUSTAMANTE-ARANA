@@ -1,0 +1,342 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <iomanip>
+#include <cctype>
+using namespace std;
+
+// ============================================================
+// STRUCT PARA GUARDAR CADA MOVIMIENTO
+// ============================================================
+
+struct Movimiento {
+    string tipo;
+    double monto;
+    string estado; // APLICADA o RECHAZADA
+};
+
+// ============================================================
+// CLASES DE USUARIOS (HERENCIA)
+// ============================================================
+
+class Usuario {
+protected:
+    string usuario;
+    string clave;
+    string nombre;
+    bool activo;
+
+public:
+    Usuario(const string& u, const string& c, const string& n) {
+        usuario = u;
+        clave = c;
+        nombre = n;
+        activo = true;
+    }
+
+    ~Usuario() {}
+
+    string getUsuario() const { return usuario; }
+    string getNombre() const { return nombre; }
+    bool estaActivo() const { return activo; }
+
+    bool autenticar(const string& u, const string& c) const {
+        return usuario == u && clave == c;
+    }
+
+    void cambiarClave(const string& nuevaClave) {
+        if (!nuevaClave.empty()) {
+            clave = nuevaClave;
+        }
+    }
+
+    void desactivar() {
+        activo = false;
+    }
+};
+
+class Administrador : public Usuario {
+public:
+    Administrador(const string& u, const string& c, const string& n)
+        : Usuario(u, c, n) {}
+
+    ~Administrador() {}
+};
+
+class Trabajador : public Usuario {
+private:
+    string cargo;
+
+public:
+    Trabajador(const string& u, const string& c, const string& n, const string& car)
+        : Usuario(u, c, n) {
+        cargo = car;
+    }
+
+    ~Trabajador() {}
+
+    void imprimir() const {
+        cout << "[TRABAJADOR] Usuario: " << usuario
+             << " | Nombre: " << nombre
+             << " | Cargo: " << cargo;
+        if (activo) cout << " | Estado: ACTIVO\n";
+        else cout << " | Estado: INACTIVO\n";
+    }
+};
+
+class Cliente : public Usuario {
+private:
+    string documento;
+
+public:
+    Cliente(const string& u, const string& c, const string& n, const string& doc)
+        : Usuario(u, c, n) {
+        documento = doc;
+    }
+
+    ~Cliente() {}
+
+    void imprimir() const {
+        cout << "[CLIENTE] Usuario: " << usuario
+             << " | Nombre: " << nombre
+             << " | Documento: " << documento << "\n";
+    }
+};
+
+// ============================================================
+// CLASE TARJETA (COMPOSICION DENTRO DE CUENTA)
+// ============================================================
+
+class Tarjeta {
+private:
+    string numero;
+    bool activa;
+    double topeDiario;
+    double usadoHoy;
+
+public:
+    Tarjeta(const string& numeroCuenta) {
+        numero = "4532-" + numeroCuenta;
+        activa = true;
+        topeDiario = 1000000;
+        usadoHoy = 0;
+    }
+
+    ~Tarjeta() {}
+
+    string getNumero() const { return numero; }
+    bool estaActiva() const { return activa; }
+    double getTopeDiario() const { return topeDiario; }
+    double getUsadoHoy() const { return usadoHoy; }
+    double getDisponibleHoy() const { return topeDiario - usadoHoy; }
+
+    void bloquear() { activa = false; }
+    void desbloquear() { activa = true; }
+
+    bool puedeUsar(double monto) const {
+        if (!activa || monto <= 0) return false;
+        if (usadoHoy + monto > topeDiario) return false;
+        return true;
+    }
+
+    void registrarUso(double monto) {
+        usadoHoy += monto;
+    }
+
+    void imprimir() const {
+        cout << "Tarjeta: " << numero;
+        if (activa) cout << " | Estado: ACTIVA";
+        else cout << " | Estado: BLOQUEADA";
+        cout << " | Tope diario: $" << topeDiario
+             << " | Usado hoy: $" << usadoHoy
+             << " | Disponible hoy: $" << getDisponibleHoy() << "\n";
+    }
+};
+
+// ============================================================
+// CLASES DE CUENTAS: BASE + AHORROS + CORRIENTE + CREDITO
+// ============================================================
+
+class Cuenta {
+protected:
+    string numero;
+    string usuarioCliente;
+    double saldo;
+    bool bloqueada;
+    Tarjeta tarjeta;
+    vector<Movimiento> movimientos;
+
+public:
+    Cuenta(const string& num, const string& cliente, double saldoInicial)
+        : tarjeta(num) {
+        numero = num;
+        usuarioCliente = cliente;
+        if (saldoInicial < 0) saldo = 0;
+        else saldo = saldoInicial;
+        bloqueada = false;
+
+        if (saldo > 0) {
+            agregarMovimiento("Apertura", saldo, "APLICADA");
+        }
+    }
+
+    ~Cuenta() {}
+
+    string getNumero() const { return numero; }
+    string getUsuarioCliente() const { return usuarioCliente; }
+    double getSaldo() const { return saldo; }
+    bool estaBloqueada() const { return bloqueada; }
+    Tarjeta& getTarjeta() { return tarjeta; }
+
+    void bloquear() { bloqueada = true; }
+    void desbloquear() { bloqueada = false; }
+
+    void agregarMovimiento(const string& tipo, double monto, const string& estado) {
+        Movimiento movimiento;
+        movimiento.tipo = tipo;
+        movimiento.monto = monto;
+        movimiento.estado = estado;
+        movimientos.push_back(movimiento);
+    }
+
+    bool consignar(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        saldo += monto;
+        agregarMovimiento("Consignacion", monto, "APLICADA");
+        return true;
+    }
+
+    bool recibirTransferencia(double monto, const string& cuentaOrigen) {
+        if (bloqueada || monto <= 0) return false;
+        saldo += monto;
+        agregarMovimiento("Transferencia recibida de " + cuentaOrigen, monto, "APLICADA");
+        return true;
+    }
+
+    void verMovimientos() const {
+        cout << "\n=== HISTORIAL DE MOVIMIENTOS: " << numero << " ===\n";
+        if (movimientos.empty()) {
+            cout << "No hay movimientos registrados.\n";
+            return;
+        }
+        int totalMovimientos = movimientos.size();
+        for (int i = 0; i < totalMovimientos; i++) {
+            cout << (i + 1) << ". " << movimientos[i].tipo
+                 << " | $" << movimientos[i].monto
+                 << " | " << movimientos[i].estado << "\n";
+        }
+        cout << "------------------------------------------\n";
+        cout << "Total movimientos: " << totalMovimientos << "\n";
+        cout << "Saldo/Disponible actual: $" << saldo << "\n";
+    }
+};
+
+// AHORROS: genera interes y NO permite sobregiro
+class CuentaAhorros : public Cuenta {
+private:
+    double tasaInteres; // 0.02 = 2%
+
+public:
+    CuentaAhorros(const string& num, const string& cliente, double saldoInicial, double tasa)
+        : Cuenta(num, cliente, saldoInicial) {
+        if (tasa < 0) tasaInteres = 0;
+        else tasaInteres = tasa;
+    }
+
+    ~CuentaAhorros() {}
+
+    double getTasaInteres() const { return tasaInteres; }
+
+    bool retirar(double monto, const string& concepto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento(concepto, monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: intentaste usar $" << monto
+                 << " pero tu saldo en ahorros es $" << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        agregarMovimiento(concepto, monto, "APLICADA");
+        return true;
+    }
+
+    bool comprarConTarjeta(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (!tarjeta.estaActiva()) {
+            cout << "RECHAZADA: la tarjeta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (!tarjeta.puedeUsar(monto)) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - TOPE DIARIO SUPERADO: tu tope restante hoy es $"
+                 << tarjeta.getDisponibleHoy() << ".\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: tu saldo en ahorros es $"
+                 << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        tarjeta.registrarUso(monto);
+        agregarMovimiento("Compra Tarjeta", monto, "APLICADA");
+        return true;
+    }
+
+    double abonarInteres() {
+        if (bloqueada || saldo <= 0 || tasaInteres <= 0) return 0;
+        double interes = saldo * tasaInteres;
+        saldo += interes;
+        agregarMovimiento("Abono interes", interes, "APLICADA");
+        return interes;
+    }
+
+    void imprimir() const {
+        cout << "[AHORROS]   " << numero
+             << " | Saldo: $" << saldo
+             << " | Tasa: " << (tasaInteres * 100) << "%";
+        if (bloqueada) cout << " | BLOQUEADA\n";
+        else cout << " | ACTIVA\n";
+    }
+};
+
+// CORRIENTE: permite sobregiro hasta el cupo asignado
+class CuentaCorriente : public Cuenta {
+private:
+    double cupoSobregiro;
+
+public:
+    CuentaCorriente(const string& num, const string& cliente, double saldoInicial, double sobregiro)
+        : Cuenta(num, cliente, saldoInicial) {
+        if (sobregiro < 0) cupoSobregiro = 0;
+        else cupoSobregiro = sobregiro;
+    }
+
+    ~CuentaCorriente() {}
+
+    double getCupoSobregiro() const { return cupoSobregiro; }
+    double getDisponibleTotal() const { return saldo + cupoSobregiro; }
+    double getSobregiroUsado() const {
+        if (saldo < 0) return -saldo;
